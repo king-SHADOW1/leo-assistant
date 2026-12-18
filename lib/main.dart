@@ -169,7 +169,9 @@ class _LeoHomeState extends State<LeoHome> with SingleTickerProviderStateMixin {
       SizedBox(width: double.infinity, child: ElevatedButton(onPressed: fixBackground, style: ElevatedButton.styleFrom(backgroundColor: Colors.orange.withOpacity(0.9), padding: EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))), child: Text("⚙️ ظبط الخلفية - وديني الاعدادات", style: TextStyle(fontSize: 15, color: Colors.white)))),
       SizedBox(height: 16),
       Text("جرب: ليو رن على محمد • ليو افتح التيك توك • ليو اظبط المنبه 7 • ليو ايه هي عاصمة مصر؟", textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 12)),
-      Spacer(),
-    ]))))));
+            Spacer(),
+    ])),
+    )))),
+  );
   }
 }
