@@ -9,6 +9,22 @@ jobs:
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
+      - run: flutter create . --org com.leo.app --project-name leo
+      - run: |
+          python3 -c "
+          import pathlib
+          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          t = p.read_text()
+          perms = '''<uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>
+          <uses-permission android:name=\"android.permission.CAMERA\"/>
+          <uses-permission android:name=\"android.permission.CALL_PHONE\"/>
+          <uses-permission android:name=\"android.permission.FLASHLIGHT\"/>
+          <uses-permission android:name=\"android.permission.READ_CONTACTS\"/>
+          '''
+          t = t.replace('<uses-permission android:name=\"android.permission.INTERNET\"/>', '<uses-permission android:name=\"android.permission.INTERNET\"/>\n' + perms)
+          p.write_text(t)
+          print('manifest patched')
+          "
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
