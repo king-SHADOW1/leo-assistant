@@ -11,167 +11,245 @@ import 'package:http/http.dart' as http;
 
 String geminiKey = "AQ.Ab8RN6L-n_5StpSdpH18t_o9qTeccmx1XPgCb0-MNakYgNKAbw";
 
-void main() => runApp(const LeoApp());
-
-class LeoApp extends StatelessWidget {
-  const LeoApp({super.key});
-  @override
-  Widget build(BuildContext context) => MaterialApp(debugShowCheckedModeBanner: false, theme: ThemeData.dark(), home: LeoHome());
+void main() {
+  runApp(LeoApp());
 }
 
-class LeoHome extends StatefulWidget { @override State<LeoHome> createState() => _LeoHomeState(); }
+class LeoApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: LeoHome(),
+    );
+  }
+}
 
-class _LeoHomeState extends State<LeoHome> with SingleTickerProviderStateMixin {
-  final SpeechToText speech = SpeechToText();
-  final FlutterTts tts = FlutterTts();
+class LeoHome extends StatefulWidget {
+  @override
+  State<LeoHome> createState() => LeoState();
+}
+
+class LeoState extends State<LeoHome> {
+  SpeechToText speech = SpeechToText();
+  FlutterTts tts = FlutterTts();
   String heard = "قول: ليو افتح التيك توك";
   String aiReply = "";
   bool listening = false;
   bool bgOn = false;
-  late AnimationController anim;
 
   @override
   void initState() {
     super.initState();
-    anim = AnimationController(vsync: this, duration: Duration(milliseconds: 800))..repeat(reverse: true);
     initPerms();
   }
 
   Future<void> initPerms() async {
-    await [Permission.microphone, Permission.camera, Permission.phone, Permission.contacts, Permission.notification].request();
+    await Permission.microphone.request();
+    await Permission.camera.request();
+    await Permission.phone.request();
+    await Permission.contacts.request();
     await tts.setLanguage("ar-EG");
-    await tts.setSpeechRate(1.0);
   }
 
-  Future<void> speak(String t) async { await tts.speak(t); }
+  Future<void> speak(String t) async {
+    await tts.speak(t);
+  }
 
   Future<void> listen() async {
-    bool avail = await speech.initialize(onStatus: (s) {
-      if (s == "notListening" && listening) Future.delayed(Duration(milliseconds: 500), () { if (listening) listen(); });
+    bool avail = await speech.initialize();
+    if (avail == false) return;
+    setState(() {
+      listening = true;
+      heard = "بسمعك...";
     });
-    if (!avail) return;
-    setState(() { listening = true; heard = "بسمعك..."; });
-    await speech.listen(localeId: "ar_EG", listenMode: ListenMode.dictation, listenFor: Duration(seconds: 60), pauseFor: Duration(seconds: 3), onResult: (r) {
-      if (r.finalResult) { setState(() { heard = r.recognizedWords; }); doCommand(r.recognizedWords.toLowerCase()); }
-    });
+    await speech.listen(
+      localeId: "ar_EG",
+      onResult: (r) {
+        if (r.finalResult) {
+          setState(() {
+            heard = r.recognizedWords;
+          });
+          doCommand(r.recognizedWords.toLowerCase());
+        }
+      },
+    );
   }
 
-  void stopListen() { setState(() { listening = false; }); speech.stop(); }
+  void stopListen() {
+    setState(() {
+      listening = false;
+    });
+    speech.stop();
+  }
 
-  // زرار ظبط الخلفية - بيوديك للاعدادات زي Mi Control Center
   Future<void> fixBackground() async {
-    speak("حاضر، هوديك للاعدادات عشان تشغلني في الخلفية");
+    speak("هوديك للاعدادات عشان تشغلني في الخلفية");
     try {
-      final battery = AndroidIntent(action: 'android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', data: 'package:com.leo.app');
-      await battery.launch();
+      AndroidIntent i1 = AndroidIntent(
+        action: 'android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+        data: 'package:com.leo.app',
+      );
+      await i1.launch();
     } catch (e) {}
-    await Future.delayed(Duration(seconds: 1));
     try {
-      final overlay = AndroidIntent(action: 'android.settings.action.MANAGE_OVERLAY_PERMISSION', data: 'package:com.leo.app');
-      await overlay.launch();
+      AndroidIntent i2 = AndroidIntent(
+        action: 'android.settings.action.MANAGE_OVERLAY_PERMISSION',
+        data: 'package:com.leo.app',
+      );
+      await i2.launch();
     } catch (e) {}
-    speak("دوس سماح في الصفحتين دول، وانا هفضل شغال ومش هموت");
   }
 
-  Future<void> openApp(String package, String fallbackUrl, String name) async {
+  Future<void> openApp(String pkg, String url, String name) async {
     try {
-      final i2 = AndroidIntent(action: 'android.intent.action.MAIN', package: package, category: 'android.intent.category.LAUNCHER');
-      await i2.launch();
-      speak("حاضر، بفتح $name");
+      AndroidIntent intent = AndroidIntent(
+        action: 'android.intent.action.MAIN',
+        package: pkg,
+        category: 'android.intent.category.LAUNCHER',
+      );
+      await intent.launch();
+      speak("بفتح $name");
     } catch (e) {
-      await launchUrl(Uri.parse(fallbackUrl), mode: LaunchMode.externalApplication);
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     }
   }
 
   Future<void> callPerson(String cmd) async {
-    String name = cmd.replaceAll("رن", "").replaceAll("اتصل", "").replaceAll("على", "").replaceAll("بـ", "").replaceAll("ب", "").trim();
-    if (name.isEmpty || name == "ليو") { speak("ارن على مين؟"); return; }
-    speak("حاضر، برن على $name");
+    String name = cmd;
+    name = name.replaceAll("رن", "");
+    name = name.replaceAll("اتصل", "");
+    name = name.replaceAll("على", "");
+    name = name.trim();
+    if (name.isEmpty) {
+      speak("ارن على مين");
+      return;
+    }
+    speak("برن على $name");
     try {
-      if (await FlutterContacts.requestPermission()) {
-        List<Contact> contacts = await FlutterContacts.getContacts(withProperties: true);
-        for (var c in contacts) {
-          if (c.displayName.contains(name) || name.contains(c.displayName.split(" ").first)) {
-            if (c.phones.isNotEmpty) { await launchUrl(Uri.parse("tel:${c.phones.first.number}")); return; }
+      bool ok = await FlutterContacts.requestPermission();
+      if (ok) {
+        List<Contact> list = await FlutterContacts.getContacts(withProperties: true);
+        for (Contact c in list) {
+          if (c.displayName.contains(name)) {
+            if (c.phones.isNotEmpty) {
+              await launchUrl(Uri.parse("tel:${c.phones.first.number}"));
+              return;
+            }
           }
         }
       }
     } catch (e) {}
-    speak("ملقيتش $name في جهات الاتصال");
+    speak("ملقيتش $name");
   }
 
   Future<void> askAI(String q) async {
-    setState(() { aiReply = "ليو بيفكر..."; });
+    setState(() {
+      aiReply = "ليو بيفكر...";
+    });
     try {
-      var res = await http.post(Uri.parse("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$geminiKey"),
+      var res = await http.post(
+        Uri.parse("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$geminiKey"),
         headers: {"Content-Type": "application/json"},
-        body: jsonEncode({"contents": [{"parts": [{"text": "انت ليو، مساعد مصري ذكي، بتتكلم بالعامية المصرية باختصار وود. المستخدم بيقول: $q"}]}]}));
+        body: jsonEncode({
+          "contents": [
+            {
+              "parts": [
+                {"text": "انت ليو مساعد مصري ذكي بتتكلم بالعامية باختصار. المستخدم بيقول: $q"}
+              ]
+            }
+          ]
+        }),
+      );
       var data = jsonDecode(res.body);
       String reply = data['candidates'][0]['content']['parts'][0]['text'];
-      setState(() { aiReply = reply; });
+      setState(() {
+        aiReply = reply;
+      });
       speak(reply);
-    } catch (e) { setState(() { aiReply = "النت مش شغال للـ AI، بس الاوامر شغالة"; }); }
+    } catch (e) {
+      setState(() {
+        aiReply = "النت مش شغال لل AI";
+      });
+    }
   }
 
   Future<void> doCommand(String cmd) async {
-    cmd = cmd.replaceAll("يا ليو", "ليو").replaceAll("ليو", "").trim();
-    if (cmd.contains("تيك توك") || cmd.contains("تك توك")) {
-      if (cmd.contains("ابحث") || cmd.contains("على")) {
-        String q = cmd.replaceAll("ابحث", "").replaceAll("في", "").replaceAll("تيك توك", "").replaceAll("تك توك", "").replaceAll("عن", "").replaceAll("على", "").trim();
-        if (q.isNotEmpty) { speak("ببحث في التيك توك عن $q"); await launchUrl(Uri.parse("https://www.tiktok.com/search?q=${Uri.encodeComponent(q)}"), mode: LaunchMode.externalApplication); return; }
+    cmd = cmd.replaceAll("ليو", "").trim();
+    if (cmd.contains("تيك توك")) {
+      await openApp("com.zhiliaoapp.musically", "https://www.tiktok.com", "التيك توك");
+      return;
+    }
+    if (cmd.contains("واتس")) {
+      await openApp("com.whatsapp", "https://wa.me/", "الواتس");
+      return;
+    }
+    if (cmd.contains("يوتيوب")) {
+      await openApp("com.google.android.youtube", "https://youtube.com", "اليوتيوب");
+      return;
+    }
+    if (cmd.contains("انستا")) {
+      await openApp("com.instagram.android", "https://instagram.com", "الانستا");
+      return;
+    }
+    if (cmd.contains("فيس")) {
+      await openApp("com.facebook.katana", "https://facebook.com", "الفيس");
+      return;
+    }
+    if (cmd.contains("كاميرا")) {
+      speak("بفتح الكاميرا");
+      AndroidIntent i = AndroidIntent(action: 'android.media.action.IMAGE_CAPTURE');
+      await i.launch();
+      return;
+    }
+    if (cmd.contains("اعدادات")) {
+      speak("بفتح الاعدادات");
+      AndroidIntent i = AndroidIntent(action: 'android.settings.SETTINGS');
+      await i.launch();
+      return;
+    }
+    if (cmd.contains("منبه")) {
+      speak("ظبطت المنبه على 7");
+      AndroidIntent i = AndroidIntent(
+        action: 'android.intent.action.SET_ALARM',
+        arguments: {'android.intent.extra.alarm.HOUR': 7, 'android.intent.extra.alarm.MINUTES': 0},
+      );
+      await i.launch();
+      return;
+    }
+    if (cmd.contains("فلاش")) {
+      if (cmd.contains("اقفل")) {
+        await TorchLight.disableTorch();
+        speak("قفلت الفلاش");
+      } else {
+        await TorchLight.enableTorch();
+        speak("شغلت الفلاش");
       }
-      await openApp("com.zhiliaoapp.musically", "https://www.tiktok.com", "التيك توك"); return;
+      return;
     }
-    if (cmd.contains("واتس")) { await openApp("com.whatsapp", "https://wa.me/", "الواتس"); return; }
-    if (cmd.contains("يوتيوب")) { await openApp("com.google.android.youtube", "https://youtube.com", "اليوتيوب"); return; }
-    if (cmd.contains("انستا")) { await openApp("com.instagram.android", "https://instagram.com", "الانستا"); return; }
-    if (cmd.contains("فيس")) { await openApp("com.facebook.katana", "https://facebook.com", "الفيس"); return; }
-    if (cmd.contains("كاميرا") || cmd.contains("صور")) { speak("بفتح الكاميرا"); const i = AndroidIntent(action: 'android.media.action.IMAGE_CAPTURE'); await i.launch(); return; }
-    if (cmd.contains("اعدادات") || cmd.contains("ضبط")) { speak("بفتح الاعدادات"); const i = AndroidIntent(action: 'android.settings.SETTINGS'); await i.launch(); return; }
-    if (cmd.contains("منبه") || cmd.contains("المنبه")) {
-      RegExp r = RegExp(r'(\d+)'); var m = r.firstMatch(cmd); int hour = m != null ? int.parse(m.group(0)!) : 7;
-      speak("حاضر، ظبطت المنبه على $hour");
-      final i = AndroidIntent(action: 'android.intent.action.SET_ALARM', arguments: {'android.intent.extra.alarm.HOUR': hour, 'android.intent.extra.alarm.MINUTES': 0, 'android.intent.extra.alarm.MESSAGE': 'منبه ليو'});
-      await i.launch(); return;
+    if (cmd.contains("رن") || cmd.contains("اتصل")) {
+      await callPerson(cmd);
+      return;
     }
-    if (cmd.contains("فلاش") || cmd.contains("كشاف")) {
-      if (cmd.contains("اقفل") || cmd.contains("اطفي")) { await TorchLight.disableTorch(); speak("قفلت الفلاش"); } else { await TorchLight.enableTorch(); speak("شغلت الفلاش"); } return;
-    }
-    if (cmd.contains("رن") || cmd.contains("اتصل")) { await callPerson(cmd); return; }
     await askAI(cmd);
-  }
-
-  Widget glassBox({required Widget child}) {
-    return Container(decoration: BoxDecoration(color: Colors.white.withOpacity(0.08), borderRadius: BorderRadius.circular(24), border: Border.all(color: Colors.white.withOpacity(0.2))), child: child);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(body: Container(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF0F0C29), Color(0xFF302B63), Color(0xFF24243E)])), child: SafeArea(child: Padding(padding: EdgeInsets.all(20), child: Column(children: [
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text("LEO ✨", style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 2)),
-        glassBox(child: Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Row(children: [Icon(Icons.circle, color: bgOn ? Colors.green : Colors.grey, size: 10), SizedBox(width: 6), Text(bgOn ? "في الخلفية" : "مش في الخلفية", style: TextStyle(fontSize: 12))]))),
-      ]),
-      Spacer(),
-      AnimatedBuilder(animation: anim, builder: (_, __) => Container(width: 180 + (listening ? anim.value * 25 : 0), height: 180 + (listening ? anim.value * 25 : 0), decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [Color(0xFFA855F7).withOpacity(0.9), Color(0xFF06B6D4).withOpacity(0.6), Colors.transparent]), boxShadow: [BoxShadow(color: Color(0xFFA855F7).withOpacity(0.5), blurRadius: 50, spreadRadius: 10)]), child: Center(child: Icon(Icons.mic, size: 70, color: Colors.white))))),
-      SizedBox(height: 24),
-      glassBox(child: Padding(padding: EdgeInsets.all(16), child: Column(children: [
-        Text(heard, textAlign: TextAlign.center, style: TextStyle(fontSize: 17, color: Colors.white)),
-        if (aiReply.isNotEmpty) ...[SizedBox(height: 10), Text(aiReply, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: Colors.white70))],
-      ]))),
-      SizedBox(height: 20),
-      Row(children: [
-        Expanded(child: ElevatedButton(onPressed: listening ? stopListen : listen, style: ElevatedButton.styleFrom(backgroundColor: Color(0xFFA855F7), padding: EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))), child: Text(listening ? "وقف ⏹️" : "🎤 كلم ليو", style: TextStyle(fontSize: 17)))),
-        SizedBox(width: 12),
-        Expanded(child: ElevatedButton(onPressed: () async { setState(() { bgOn = !bgOn; }); if (bgOn) { speak("انا كده شغال في الخلفية"); listen(); } else { stopListen(); } }, style: ElevatedButton.styleFrom(backgroundColor: Colors.white.withOpacity(0.15), padding: EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))), child: Text(bgOn ? "اقفل الخلفية" : "شغل في الخلفية", style: TextStyle(fontSize: 15)))),
-      ]),
-      SizedBox(height: 10),
-      SizedBox(width: double.infinity, child: ElevatedButton(onPressed: fixBackground, style: ElevatedButton.styleFrom(backgroundColor: Colors.orange.withOpacity(0.9), padding: EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))), child: Text("⚙️ ظبط الخلفية - وديني الاعدادات", style: TextStyle(fontSize: 15, color: Colors.white)))),
-      SizedBox(height: 16),
-      Text("جرب: ليو رن على محمد • ليو افتح التيك توك • ليو اظبط المنبه 7 • ليو ايه هي عاصمة مصر؟", textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 12)),
-            Spacer(),
-    ])),
-    )))),
-  );
-  }
-}
+    return Scaffold(
+      backgroundColor: Color(0xFF0F0C29),
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(20),
+          child: Column(
+            children: [
+              Text("LEO", style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: Colors.white)),
+              SizedBox(height: 40),
+              Container(
+                width: 160,
+                height: 160,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(colors: [Color(0xFFA855F7), Color(0xFF06B6D4)]),
+                ),
+                child: Icon(Icons.mic, size:
